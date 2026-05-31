@@ -145,7 +145,37 @@ const updateLead = async (req, res) => {
       actualLeadId,
     ]);
 
-    // 3. Fetch the fully updated lead to return it (aliased for frontend)
+    // 3. Sync corresponding details back to crm_tbl_enquiries
+    if (currentLead.enquiry_id) {
+      try {
+        await pool.query(
+          `UPDATE crm_tbl_enquiries 
+           SET 
+             full_name = ?, 
+             phone_number = ?, 
+             email = ?, 
+             website_url = ?, 
+             message = ?,
+             source = ?,
+             updated_by = ?
+           WHERE enquiry_id = ?`,
+          [
+            full_name,
+            phone_number,
+            email,
+            website_url,
+            message,
+            source,
+            req.user.admin_id,
+            currentLead.enquiry_id,
+          ]
+        );
+      } catch (enquirySyncErr) {
+        console.error("Error syncing enquiry details on lead update:", enquirySyncErr.message);
+      }
+    }
+
+    // 4. Fetch the fully updated lead to return it (aliased for frontend)
     const [updatedLeads] = await pool.query(
       "SELECT *, lead_id AS id FROM crm_tbl_leads WHERE lead_id = ?",
       [actualLeadId]
