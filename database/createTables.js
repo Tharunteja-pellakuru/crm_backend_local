@@ -341,6 +341,42 @@ const createFollowupSummaryTable = async () => {
 };
 
 // ==========================
+// BOT SETTINGS & FAQS TABLES
+// ==========================
+const createBotSettingsTables = async () => {
+  await runQuery(
+    `CREATE TABLE IF NOT EXISTS crm_tbl_bot_faqs (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      faq_id VARCHAR(100) UNIQUE,
+      question TEXT NOT NULL,
+      answer TEXT,
+      is_action BOOLEAN DEFAULT FALSE,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    "Bot FAQs Table Created",
+    "Error Creating Bot FAQs Table:"
+  );
+
+  await runQuery(
+    `CREATE TABLE IF NOT EXISTS crm_tbl_settings (
+      setting_key VARCHAR(100) PRIMARY KEY,
+      setting_value TEXT,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )`,
+    "Settings Table Created",
+    "Error Creating Settings Table:"
+  );
+
+  // Insert default setting if table is empty
+  await runQuery(
+    `INSERT IGNORE INTO crm_tbl_settings (setting_key, setting_value) 
+     VALUES ('bot_enabled', 'true')`,
+    "Default Settings Inserted",
+    "Error Inserting Default Settings:"
+  );
+};
+
+// ==========================
 // CREATE ALL TABLES
 // ==========================
 const createAllTables = async () => {
@@ -353,6 +389,7 @@ const createAllTables = async () => {
     await createProjectsTable();
     await createFollowupsTable();
     await createFollowupSummaryTable();
+    await createBotSettingsTables();
 
     console.log("Database initialized successfully.");
   } catch (error) {
