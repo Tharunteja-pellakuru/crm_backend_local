@@ -75,6 +75,19 @@ const createAdminUser = async (req, res) => {
     const finalPassword = password || "Password@123";
     const hashedPassword = await bcrypt.hash(finalPassword, 10);
 
+    // Authorization check based on role
+    const currentUserRole = req.user?.role;
+    
+    if (currentUserRole === 'Manager') {
+      if (role !== 'BDM') {
+        return res.status(403).json({ message: "Managers can only create BDMs." });
+      }
+    } else if (currentUserRole !== 'Administrator') {
+      // If they are not Administrator and not Manager (e.g. BDM), they cannot create anyone
+      return res.status(403).json({ message: "You do not have permission to create users." });
+    }
+    // Administrator can create any role (Manager, BDM, Admin)
+
     const query = `
       INSERT INTO crm_tbl_admins 
       (uuid, full_name, email, password, role, image, created_by)
