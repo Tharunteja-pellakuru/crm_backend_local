@@ -228,12 +228,23 @@ const updateProject = async (req, res) => {
 
 const getProjects = async (req, res) => {
   try {
-    const query = `
+    let query = `
       SELECT p.*, p.project_id AS id, a.full_name AS created_by_name 
       FROM crm_tbl_projects p
       LEFT JOIN crm_tbl_admins a ON p.created_by = a.admin_id
     `;
-    const [result] = await pool.query(query);
+    const params = [];
+
+    if (req.user?.role === 'BDM') {
+      query += ` WHERE p.created_by = ?`;
+      params.push(req.user.admin_id);
+    } else if (req.user?.role === 'Manager') {
+      query += ` WHERE a.role != 'Administrator' OR p.created_by IS NULL`;
+    }
+    
+    query += ` ORDER BY p.project_id DESC`;
+    
+    const [result] = await pool.query(query, params);
     res.status(200).json(result.map(formatProjectDates));
   } catch (err) {
     console.error("Error fetching projects:", err.message);

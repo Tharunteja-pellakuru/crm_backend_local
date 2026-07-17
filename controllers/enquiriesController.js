@@ -8,16 +8,26 @@ const pool = db.promise;
 
 const getEnquiries = async (req, res) => {
   try {
-    const query = `
+    let query = `
       SELECT 
         e.*,
         e.enquiry_id AS id,
         a.full_name AS created_by_name
       FROM crm_tbl_enquiries e
       LEFT JOIN crm_tbl_admins a ON e.created_by = a.admin_id
-      ORDER BY e.enquiry_id DESC
     `;
-    const [result] = await pool.query(query);
+    const params = [];
+
+    if (req.user?.role === 'BDM') {
+      query += ` WHERE e.created_by = ?`;
+      params.push(req.user.admin_id);
+    } else if (req.user?.role === 'Manager') {
+      query += ` WHERE a.role != 'Administrator' OR e.created_by IS NULL`;
+    }
+
+    query += ` ORDER BY e.enquiry_id DESC`;
+    
+    const [result] = await pool.query(query, params);
     res.status(200).json({ message: "Enquiries Fetched Successfully!", enquiries: result });
   } catch (err) {
     console.error("Error fetching enquiries:", err.message);

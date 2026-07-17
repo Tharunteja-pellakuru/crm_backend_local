@@ -174,7 +174,7 @@ const createNewFollowup = async (req, res) => {
 
 const getAllFollowups = async (req, res) => {
   try {
-    const query = `
+    let query = `
       SELECT f.*, s.conclusion_message as follow_brief, s.completed_at, s.completed_by, 
              p.project_name as projectName, p.client_id as mappedClientId,
              COALESCE(f.lead_id, (SELECT lead_id FROM crm_tbl_clients WHERE client_id = p.client_id)) as originalLeadId,
@@ -183,9 +183,18 @@ const getAllFollowups = async (req, res) => {
       LEFT JOIN crm_tbl_followUpSummary s ON f.followup_id = s.followup_id
       LEFT JOIN crm_tbl_projects p ON f.project_id = p.project_id
       LEFT JOIN crm_tbl_admins a ON f.created_by = a.admin_id
-      ORDER BY f.followup_datetime ASC
     `;
-    const [results] = await pool.query(query);
+    const params = [];
+
+    if (req.user?.role === 'BDM') {
+      query += ` WHERE f.created_by = ?`;
+      params.push(req.user.admin_id);
+    } else if (req.user?.role === 'Manager') {
+      query += ` WHERE a.role != 'Administrator' OR f.created_by IS NULL`;
+    }
+
+    query += ` ORDER BY f.followup_datetime ASC`;
+    const [results] = await pool.query(query, params);
 
     const transformedResults = results.map((f) => ({
       id: f.followup_id,
@@ -380,6 +389,20 @@ const getClientFollowups = async (req, res) => {
       return res.status(400).json({ message: "Client ID is required" });
     }
 
+    let whereClause = `
+      WHERE (f.lead_id = ? 
+         OR f.lead_id = (SELECT lead_id FROM crm_tbl_clients WHERE client_id = ?)
+         OR f.project_id IN (SELECT project_id FROM crm_tbl_projects WHERE client_id = ?))
+    `;
+    const params = [clientId, clientId, clientId];
+
+    if (req.user?.role === 'BDM') {
+      whereClause += ` AND f.created_by = ?`;
+      params.push(req.user.admin_id);
+    } else if (req.user?.role === 'Manager') {
+      whereClause += ` AND (a.role != 'Administrator' OR f.created_by IS NULL)`;
+    }
+
     const query = `
       SELECT f.*, s.conclusion_message as follow_brief, s.completed_at, s.completed_by, 
              p.project_name as projectName, p.client_id as mappedClientId,
@@ -389,13 +412,11 @@ const getClientFollowups = async (req, res) => {
       LEFT JOIN crm_tbl_followUpSummary s ON f.followup_id = s.followup_id
       LEFT JOIN crm_tbl_projects p ON f.project_id = p.project_id
       LEFT JOIN crm_tbl_admins a ON f.created_by = a.admin_id
-      WHERE f.lead_id = ? 
-         OR f.lead_id = (SELECT lead_id FROM crm_tbl_clients WHERE client_id = ?)
-         OR f.project_id IN (SELECT project_id FROM crm_tbl_projects WHERE client_id = ?)
+      ${whereClause}
       ORDER BY f.followup_datetime DESC
     `;
 
-    const [results] = await pool.query(query, [clientId, clientId, clientId]);
+    const [results] = await pool.query(query, params);
 
     const transformedResults = results.map((f) => ({
       id: f.followup_id,

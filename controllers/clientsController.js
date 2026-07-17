@@ -132,7 +132,7 @@ const updateClient = async (req, res) => {
 
 const getClients = async (req, res) => {
   try {
-    const query = `
+    let query = `
       SELECT 
         c.*,
         c.organisation_name as organisation_name, 
@@ -147,7 +147,18 @@ const getClients = async (req, res) => {
       LEFT JOIN crm_tbl_leads l ON c.lead_id = l.lead_id
       LEFT JOIN crm_tbl_admins a ON c.created_by = a.admin_id
     `;
-    const [result] = await pool.query(query);
+    const params = [];
+
+    if (req.user?.role === 'BDM') {
+      query += ` WHERE c.created_by = ?`;
+      params.push(req.user.admin_id);
+    } else if (req.user?.role === 'Manager') {
+      query += ` WHERE a.role != 'Administrator' OR c.created_by IS NULL`;
+    }
+    
+    query += ` ORDER BY c.client_id DESC`;
+    
+    const [result] = await pool.query(query, params);
     res.status(200).json(result);
   } catch (err) {
     console.error("Error fetching clients:", err.message);

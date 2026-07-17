@@ -193,7 +193,7 @@ const updateLead = async (req, res) => {
 
 const getLeads = async (req, res) => {
   try {
-    const query = `
+    let query = `
       SELECT 
         l.*, 
         l.lead_id AS id,
@@ -207,9 +207,19 @@ const getLeads = async (req, res) => {
       LEFT JOIN crm_tbl_clients c ON l.lead_id = c.lead_id
       LEFT JOIN crm_tbl_admins created_admin ON l.created_by = created_admin.admin_id
       LEFT JOIN crm_tbl_admins converted_admin ON l.converted_by = converted_admin.admin_id
-      ORDER BY l.lead_id DESC
     `;
-    const [result] = await pool.query(query);
+    const params = [];
+
+    if (req.user?.role === 'BDM') {
+      query += ` WHERE l.created_by = ?`;
+      params.push(req.user.admin_id);
+    } else if (req.user?.role === 'Manager') {
+      query += ` WHERE created_admin.role != 'Administrator' OR l.created_by IS NULL`;
+    }
+
+    query += ` ORDER BY l.lead_id DESC`;
+    
+    const [result] = await pool.query(query, params);
     res.status(200).json({ message: "Leads Fetched Successfully!.", leads: result });
   } catch (err) {
     console.error("Error fetching leads:", err.message);
