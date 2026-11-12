@@ -106,7 +106,7 @@ const formatDateTime = (dateString) => {
 
 // 1. ENQUIRIES EXPORT
 const exportEnquiries = async (req, res) => {
-  let query = `
+  const query = `
     SELECT
       e.enquiry_id,
       e.uuid,
@@ -125,17 +125,11 @@ const exportEnquiries = async (req, res) => {
     FROM crm_tbl_enquiries e
     LEFT JOIN crm_tbl_admins a1 ON e.created_by = a1.admin_id
     LEFT JOIN crm_tbl_admins a2 ON e.updated_by = a2.admin_id
+    ORDER BY e.created_at DESC
   `;
 
-  const params = [];
-  if (req.user?.role === 'BDM') {
-    query += ` WHERE e.created_by = ?`;
-    params.push(req.user.admin_id);
-  }
-  query += ` ORDER BY e.created_at DESC`;
-
   try {
-    const [results] = await pool.query(query, params);
+    const [results] = await pool.query(query);
 
     if (results.length === 0) {
       return res.status(404).json({ message: "Empty records" });
@@ -202,7 +196,7 @@ const exportEnquiries = async (req, res) => {
 
 // 2. LEADS EXPORT (WITH ENQUIRY LINK)
 const exportLeads = async (req, res) => {
-  let query = `
+  const query = `
     SELECT
       l.lead_id,
       l.uuid,
@@ -226,17 +220,11 @@ const exportLeads = async (req, res) => {
     LEFT JOIN crm_tbl_admins a1 ON l.created_by = a1.admin_id
     LEFT JOIN crm_tbl_admins a3 ON l.converted_by = a3.admin_id
     LEFT JOIN crm_tbl_admins a2 ON l.updated_by = a2.admin_id
+    ORDER BY l.created_at DESC
   `;
 
-  const params = [];
-  if (req.user?.role === 'BDM') {
-    query += ` WHERE l.created_by = ?`;
-    params.push(req.user.admin_id);
-  }
-  query += ` ORDER BY l.created_at DESC`;
-
   try {
-    const [results] = await pool.query(query, params);
+    const [results] = await pool.query(query);
 
     if (results.length === 0) {
       return res.status(404).json({ message: "Empty records" });
@@ -310,7 +298,6 @@ const exportLeads = async (req, res) => {
 const exportFollowups = async (req, res) => {
   const type = req.query.type; // 'new' or 'reference'
   let whereClause = "";
-  const params = [];
   let typeTitle = "All Follow-ups";
 
   if (type === "new") {
@@ -319,15 +306,6 @@ const exportFollowups = async (req, res) => {
   } else if (type === "reference") {
     whereClause = "WHERE f.project_id IS NOT NULL";
     typeTitle = "Reference Follow-ups (Active Projects)";
-  }
-
-  if (req.user?.role === 'BDM') {
-    if (whereClause) {
-      whereClause += ` AND f.created_by = ?`;
-    } else {
-      whereClause = `WHERE f.created_by = ?`;
-    }
-    params.push(req.user.admin_id);
   }
 
   const query = `
@@ -367,7 +345,7 @@ const exportFollowups = async (req, res) => {
   `;
 
   try {
-    const [results] = await pool.query(query, params);
+    const [results] = await pool.query(query);
 
     if (results.length === 0) {
       return res.status(404).json({ message: "Empty records" });
@@ -526,7 +504,7 @@ const exportFollowups = async (req, res) => {
 
 // 4. CLIENTS EXPORT
 const exportClients = async (req, res) => {
-  let query = `
+  const query = `
     SELECT
       c.client_id,
       c.uuid,
@@ -548,19 +526,12 @@ const exportClients = async (req, res) => {
     LEFT JOIN crm_tbl_projects p ON c.client_id = p.client_id
     LEFT JOIN crm_tbl_admins a1 ON c.created_by = a1.admin_id
     LEFT JOIN crm_tbl_admins a2 ON c.updated_by = a2.admin_id
+    GROUP BY c.client_id
+    ORDER BY c.created_at DESC
   `;
 
-  const params = [];
-  let whereClause = "";
-  if (req.user?.role === 'BDM') {
-    whereClause = ` WHERE c.created_by = ?`;
-    params.push(req.user.admin_id);
-  }
-
-  query += ` ${whereClause} GROUP BY c.client_id ORDER BY c.created_at DESC`;
-
   try {
-    const [results] = await pool.query(query, params);
+    const [results] = await pool.query(query);
 
     if (results.length === 0) {
       return res.status(404).json({ message: "Empty records" });
@@ -629,7 +600,7 @@ const exportClients = async (req, res) => {
 
 // 5. PROJECTS EXPORT
 const exportProjects = async (req, res) => {
-  let query = `
+  const query = `
     SELECT
       p.project_id,
       p.uuid,
@@ -654,17 +625,11 @@ const exportProjects = async (req, res) => {
     LEFT JOIN crm_tbl_leads l ON p.lead_id = l.lead_id
     LEFT JOIN crm_tbl_admins a1 ON p.created_by = a1.admin_id
     LEFT JOIN crm_tbl_admins a2 ON p.updated_by = a2.admin_id
+    ORDER BY p.created_at DESC
   `;
 
-  const params = [];
-  if (req.user?.role === 'BDM') {
-    query += ` WHERE p.created_by = ?`;
-    params.push(req.user.admin_id);
-  }
-  query += ` ORDER BY p.created_at DESC`;
-
   try {
-    const [results] = await pool.query(query, params);
+    const [results] = await pool.query(query);
 
     if (results.length === 0) {
       return res.status(404).json({ message: "Empty records" });
@@ -741,7 +706,7 @@ const exportProjects = async (req, res) => {
 
 // BONUS: ALL-IN-ONE CRM EXPORT
 const exportAllCRMData = async (req, res) => {
-  let query = `
+  const query = `
     SELECT
       l.full_name AS lead_name,
       l.phone_number,
@@ -757,17 +722,11 @@ const exportAllCRMData = async (req, res) => {
     LEFT JOIN crm_tbl_clients c ON c.lead_id = l.lead_id
     LEFT JOIN crm_tbl_projects p ON p.client_id = c.client_id
     LEFT JOIN crm_tbl_followups f ON f.lead_id = l.lead_id
+    ORDER BY l.created_at DESC
   `;
 
-  const params = [];
-  if (req.user?.role === 'BDM') {
-    query += ` WHERE l.created_by = ?`;
-    params.push(req.user.admin_id);
-  }
-  query += ` ORDER BY l.created_at DESC`;
-
   try {
-    const [results] = await pool.query(query, params);
+    const [results] = await pool.query(query);
 
     if (results.length === 0) {
       return res.status(404).json({ message: "Empty records" });
