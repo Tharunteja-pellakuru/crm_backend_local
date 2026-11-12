@@ -17,7 +17,6 @@ const projectsRoutes = require("./routes/projectsRoutes");
 const enquiriesRoutes = require("./routes/enquiriesRoutes");
 const exportRoutes = require("./routes/exportRoutes");
 const botSettingsRoutes = require("./routes/botSettingsRoutes");
-const aiReportRoutes = require("./routes/aiReportRoutes");
 
 const app = express();
 
@@ -73,4 +72,3 @@ app.use("/api", clientsRoutes);
 app.use("/api", projectsRoutes);
 app.use("/api/export", exportRoutes);
 app.use("/api/bot", botSettingsRoutes);
-app.use("/api/ai-reports", aiReportRoutes);

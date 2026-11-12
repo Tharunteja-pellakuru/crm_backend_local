@@ -56,12 +56,11 @@ const createNewFollowup = async (req, res) => {
       followup_status,
       follow_brief,
       priority,
-      projectId,
       completed_by,
     } = req.body;
 
     const error = validateRequest(req.body, {
-      clientId: { required: !req.body.projectId },
+      clientId: { required: true },
       title: { required: true, minLength: 2 },
       followup_date: { required: true },
       followup_mode: { required: true, enum: ["Call", "Email", "Whatsapp", "Meeting"] },
@@ -77,8 +76,8 @@ const createNewFollowup = async (req, res) => {
     const query = `
         INSERT INTO crm_tbl_followups (
           uuid, followup_title, followup_description, followup_datetime, 
-          followup_mode, followup_status, followup_priority, lead_id, project_id, created_by
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          followup_mode, followup_status, followup_priority, lead_id, created_by
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `;
 
     const formattedStatus = capitalize(followup_status || "Pending");
@@ -86,7 +85,7 @@ const createNewFollowup = async (req, res) => {
     const formattedPriority = capitalize(priority || "Medium");
 
     const resolvedLeadId = await resolveLeadId(clientId);
-    const leadIdToInsert = projectId ? null : resolvedLeadId;
+    const leadIdToInsert = resolvedLeadId;
 
     const [result] = await pool.query(query, [
       uuid,
@@ -97,7 +96,6 @@ const createNewFollowup = async (req, res) => {
       formattedStatus,
       formattedPriority,
       leadIdToInsert,
-      projectId || null,
       req.user.admin_id,
     ]);
 
@@ -131,12 +129,13 @@ const createNewFollowup = async (req, res) => {
     // Fetch the fully enriched followup record to return consistent data
     const queryEnriched = `
       SELECT f.*, s.conclusion_message as follow_brief, s.completed_at, s.completed_by, 
-             p.project_name as projectName, p.client_id as mappedClientId,
-             COALESCE(f.lead_id, (SELECT lead_id FROM crm_tbl_clients WHERE client_id = p.client_id)) as originalLeadId,
+             c.organisation_name as clientOrganisation, c.client_name as clientName, c.client_id as mappedClientId,
+             COALESCE(c.lead_id, f.lead_id) as originalLeadId,
              a.full_name AS created_by_name
       FROM crm_tbl_followups f
       LEFT JOIN crm_tbl_followUpSummary s ON f.followup_id = s.followup_id
-      LEFT JOIN crm_tbl_projects p ON f.project_id = p.project_id
+      LEFT JOIN crm_tbl_leads l ON f.lead_id = l.lead_id
+      LEFT JOIN crm_tbl_clients c ON l.lead_id = c.lead_id
       LEFT JOIN crm_tbl_admins a ON f.created_by = a.admin_id
       WHERE f.followup_id = ?
     `;
@@ -148,8 +147,8 @@ const createNewFollowup = async (req, res) => {
       uuid: f.uuid,
       leadId: f.originalLeadId || f.lead_id,
       clientId: f.mappedClientId || f.lead_id,
-      projectId: f.project_id,
-      projectName: f.projectName,
+      projectId: null,
+      projectName: null,
       title: f.followup_title,
       description: f.followup_description,
       dueDate: formatLocalDateTimeField(f.followup_datetime),
@@ -176,12 +175,13 @@ const getAllFollowups = async (req, res) => {
   try {
     let query = `
       SELECT f.*, s.conclusion_message as follow_brief, s.completed_at, s.completed_by, 
-             p.project_name as projectName, p.client_id as mappedClientId,
-             COALESCE(f.lead_id, (SELECT lead_id FROM crm_tbl_clients WHERE client_id = p.client_id)) as originalLeadId,
+             c.organisation_name as clientOrganisation, c.client_name as clientName, c.client_id as mappedClientId,
+             COALESCE(c.lead_id, f.lead_id) as originalLeadId,
              a.full_name AS created_by_name
       FROM crm_tbl_followups f
       LEFT JOIN crm_tbl_followUpSummary s ON f.followup_id = s.followup_id
-      LEFT JOIN crm_tbl_projects p ON f.project_id = p.project_id
+      LEFT JOIN crm_tbl_leads l ON f.lead_id = l.lead_id
+      LEFT JOIN crm_tbl_clients c ON l.lead_id = c.lead_id
       LEFT JOIN crm_tbl_admins a ON f.created_by = a.admin_id
     `;
     const params = [];
@@ -201,8 +201,8 @@ const getAllFollowups = async (req, res) => {
       uuid: f.uuid,
       leadId: f.originalLeadId || f.lead_id,
       clientId: f.mappedClientId || f.lead_id,
-      projectId: f.project_id,
-      projectName: f.projectName,
+      projectId: null,
+      projectName: null,
       title: f.followup_title,
       description: f.followup_description,
       dueDate: formatLocalDateTimeField(f.followup_datetime),
@@ -234,7 +234,6 @@ const updateFollowup = async (req, res) => {
       follow_brief,
       completed_at,
       completed_by,
-      projectId,
     } = req.body;
 
     const error = validateRequest(req.body, {
@@ -252,7 +251,7 @@ const updateFollowup = async (req, res) => {
     const query = `
       UPDATE crm_tbl_followups 
       SET followup_title = ?, followup_description = ?, followup_datetime = ?, 
-          followup_mode = ?, followup_status = ?, followup_priority = ?, project_id = ?, updated_by = ?
+          followup_mode = ?, followup_status = ?, followup_priority = ?, updated_by = ?
       WHERE followup_id = ?
     `;
 
@@ -267,7 +266,6 @@ const updateFollowup = async (req, res) => {
       formattedMode,
       formattedStatus,
       formattedPriority,
-      projectId || null,
       req.user.admin_id,
       id,
     ]);
@@ -391,10 +389,9 @@ const getClientFollowups = async (req, res) => {
 
     let whereClause = `
       WHERE (f.lead_id = ? 
-         OR f.lead_id = (SELECT lead_id FROM crm_tbl_clients WHERE client_id = ?)
-         OR f.project_id IN (SELECT project_id FROM crm_tbl_projects WHERE client_id = ?))
+         OR f.lead_id = (SELECT lead_id FROM crm_tbl_clients WHERE client_id = ?))
     `;
-    const params = [clientId, clientId, clientId];
+    const params = [clientId, clientId];
 
     if (req.user?.role === 'BDM') {
       whereClause += ` AND f.created_by = ?`;
@@ -405,12 +402,13 @@ const getClientFollowups = async (req, res) => {
 
     const query = `
       SELECT f.*, s.conclusion_message as follow_brief, s.completed_at, s.completed_by, 
-             p.project_name as projectName, p.client_id as mappedClientId,
-             COALESCE(f.lead_id, (SELECT lead_id FROM crm_tbl_clients WHERE client_id = p.client_id)) as originalLeadId,
+             c.organisation_name as clientOrganisation, c.client_name as clientName, c.client_id as mappedClientId,
+             COALESCE(c.lead_id, f.lead_id) as originalLeadId,
              a.full_name AS created_by_name
       FROM crm_tbl_followups f
       LEFT JOIN crm_tbl_followUpSummary s ON f.followup_id = s.followup_id
-      LEFT JOIN crm_tbl_projects p ON f.project_id = p.project_id
+      LEFT JOIN crm_tbl_leads l ON f.lead_id = l.lead_id
+      LEFT JOIN crm_tbl_clients c ON l.lead_id = c.lead_id
       LEFT JOIN crm_tbl_admins a ON f.created_by = a.admin_id
       ${whereClause}
       ORDER BY f.followup_datetime DESC
@@ -423,8 +421,8 @@ const getClientFollowups = async (req, res) => {
       uuid: f.uuid,
       leadId: f.originalLeadId || f.lead_id,
       clientId: f.mappedClientId || f.lead_id,
-      projectId: f.project_id,
-      projectName: f.projectName,
+      projectId: null,
+      projectName: null,
       title: f.followup_title,
       description: f.followup_description,
       dueDate: formatLocalDateTimeField(f.followup_datetime),

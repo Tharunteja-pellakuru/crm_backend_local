@@ -95,11 +95,21 @@ const createEnquiriesTable = async () => {
       full_name VARCHAR(250),
       email VARCHAR(250),
       phone_number VARCHAR(20),
-      website_url TEXT DEFAULT '',
+      service_type ENUM(
+        'UI/UX Design',
+        'Website Development',
+        'Custom Web Application',
+        'Mobile App Development',
+        'E-commerce Development',
+        'SEO / AEO / GEO',
+        'AMC / Technology Support',
+        'Other Technology Requirement'
+      ) DEFAULT NULL,
+      website_url TEXT,
       source VARCHAR(100) DEFAULT '',
       message TEXT,
       status ENUM('New', 'Hold', 'Dismissed', 'Converted') DEFAULT 'New',
-      remarks TEXT DEFAULT '',
+      remarks TEXT,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       created_by INT NULL,
@@ -108,6 +118,52 @@ const createEnquiriesTable = async () => {
     "Enquiries Table Created",
     "Error Creating Enquiries Table:"
   );
+
+  // Schema migration: ensure service_type column exists and has proper ENUM values in existing tables
+  await new Promise((resolve) => {
+    db.query("SHOW COLUMNS FROM crm_tbl_enquiries LIKE 'service_type'", (err, cols) => {
+      if (err) {
+        console.error("Error checking service_type column:", err.message);
+        return resolve();
+      }
+      if (!cols || cols.length === 0) {
+        db.query(
+          `ALTER TABLE crm_tbl_enquiries ADD COLUMN service_type ENUM(
+            'UI/UX Design',
+            'Website Development',
+            'Custom Web Application',
+            'Mobile App Development',
+            'E-commerce Development',
+            'SEO / AEO / GEO',
+            'AMC / Technology Support',
+            'Other Technology Requirement'
+          ) DEFAULT NULL AFTER phone_number`,
+          (alterErr) => {
+            if (alterErr) console.error("Error adding service_type column:", alterErr.message);
+            else console.log("service_type column added to crm_tbl_enquiries");
+            resolve();
+          }
+        );
+      } else {
+        db.query(
+          `ALTER TABLE crm_tbl_enquiries MODIFY COLUMN service_type ENUM(
+            'UI/UX Design',
+            'Website Development',
+            'Custom Web Application',
+            'Mobile App Development',
+            'E-commerce Development',
+            'SEO / AEO / GEO',
+            'AMC / Technology Support',
+            'Other Technology Requirement'
+          ) DEFAULT NULL`,
+          (modErr) => {
+            if (modErr) console.error("Error updating service_type ENUM definition:", modErr.message);
+            resolve();
+          }
+        );
+      }
+    });
+  });
 };
 
 // ==========================
@@ -289,27 +345,67 @@ const createFollowupsTable = async () => {
       followup_priority ENUM('High','Medium','Low') DEFAULT 'Medium',
 
       lead_id INT NULL,
-      project_id INT NULL,
-
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       created_by INT NULL,
       updated_by INT NULL,
 
       INDEX (lead_id),
-      INDEX (project_id),
 
       FOREIGN KEY (lead_id)
       REFERENCES crm_tbl_leads(lead_id)
-      ON DELETE CASCADE,
-
-      FOREIGN KEY (project_id)
-      REFERENCES crm_tbl_projects(project_id)
-      ON DELETE SET NULL
+      ON DELETE CASCADE
     )`,
     "Followups Table Created",
     "Error Creating Followups Table:"
   );
+
+  // Migration: Drop project_id column and foreign key if they still exist in existing DB instances
+  await new Promise((resolve) => {
+    db.query(`
+      SELECT CONSTRAINT_NAME 
+      FROM information_schema.KEY_COLUMN_USAGE 
+      WHERE TABLE_SCHEMA = DATABASE() 
+        AND TABLE_NAME = 'crm_tbl_followups' 
+        AND COLUMN_NAME = 'project_id' 
+        AND REFERENCED_TABLE_NAME IS NOT NULL
+    `, async (err, fks) => {
+      if (err) {
+        console.error("Error checking followups project_id FK:", err.message);
+        return resolve();
+      }
+      try {
+        if (fks && fks.length > 0) {
+          for (const fk of fks) {
+            await new Promise((resFk) => {
+              db.query(`ALTER TABLE crm_tbl_followups DROP FOREIGN KEY ${fk.CONSTRAINT_NAME}`, (dropErr) => {
+                if (dropErr) console.error("Error dropping FK:", dropErr.message);
+                resFk();
+              });
+            });
+          }
+        }
+        db.query("SHOW COLUMNS FROM crm_tbl_followups LIKE 'project_id'", (colErr, cols) => {
+          if (colErr) {
+            console.error("Error checking project_id column:", colErr.message);
+            return resolve();
+          }
+          if (cols && cols.length > 0) {
+            db.query("ALTER TABLE crm_tbl_followups DROP COLUMN project_id", (dropColErr) => {
+              if (dropColErr) console.error("Error dropping project_id column:", dropColErr.message);
+              else console.log("project_id column dropped from crm_tbl_followups");
+              resolve();
+            });
+          } else {
+            resolve();
+          }
+        });
+      } catch (migrationErr) {
+        console.error("Migration error in createFollowupsTable:", migrationErr.message);
+        resolve();
+      }
+    });
+  });
 };
 
 // ==========================
@@ -563,234 +659,6 @@ const createReportingViews = async () => {
 };
 
 // ==========================
-// AI REPORTING PERSISTENCE TABLES (Tasks 2.1 – 2.3)
-// ==========================
-const createAiReportingTables = async () => {
-
-  // ── crm_tbl_ai_view_registry ─────────────────────────────────────────────────
-  await runQuery(
-    `CREATE TABLE IF NOT EXISTS crm_tbl_ai_view_registry (
-      view_name                VARCHAR(100) PRIMARY KEY,
-      purpose                  VARCHAR(255) NOT NULL,
-      expected_columns         JSON NOT NULL,
-      view_version             VARCHAR(20)  NOT NULL DEFAULT '1.0',
-      expected_row_granularity ENUM('Monthly','Employee','Client','Daily','Summary') NOT NULL,
-      status                   ENUM('Active','Drifted','Error') NOT NULL DEFAULT 'Active',
-      owner                    VARCHAR(100) NOT NULL DEFAULT 'Database Admin',
-      last_verified            TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-    )`,
-    "crm_tbl_ai_view_registry created",
-    "Error creating crm_tbl_ai_view_registry:"
-  );
-
-  // ── crm_tbl_ai_report_templates ──────────────────────────────────────────────
-  await runQuery(
-    `CREATE TABLE IF NOT EXISTS crm_tbl_ai_report_templates (
-      template_id           INT AUTO_INCREMENT PRIMARY KEY,
-      template_name         VARCHAR(150) UNIQUE NOT NULL,
-      structure             JSON NOT NULL,
-      prompt_template_file  VARCHAR(100) NOT NULL,
-      prompt_version        VARCHAR(20)  NOT NULL DEFAULT '1.0',
-      temperature           DECIMAL(3,2) NOT NULL DEFAULT 0.20,
-      created_at            TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )`,
-    "crm_tbl_ai_report_templates created",
-    "Error creating crm_tbl_ai_report_templates:"
-  );
-
-  // ── crm_tbl_ai_business_rules ────────────────────────────────────────────────
-  await runQuery(
-    `CREATE TABLE IF NOT EXISTS crm_tbl_ai_business_rules (
-      rule_key              VARCHAR(100) PRIMARY KEY,
-      rule_name             VARCHAR(255) NOT NULL,
-      threshold_value       DECIMAL(10,2) NOT NULL,
-      comparison_operator   VARCHAR(5)   NOT NULL,
-      severity              ENUM('Low','Medium','High') NOT NULL DEFAULT 'Medium',
-      action_label          VARCHAR(255) NOT NULL,
-      explanation           TEXT NOT NULL
-    )`,
-    "crm_tbl_ai_business_rules created",
-    "Error creating crm_tbl_ai_business_rules:"
-  );
-
-  // ── crm_tbl_ai_report_jobs ───────────────────────────────────────────────────
-  await runQuery(
-    `CREATE TABLE IF NOT EXISTS crm_tbl_ai_report_jobs (
-      job_id            VARCHAR(100) PRIMARY KEY,
-      status            ENUM('Queued','Collecting','RunningAnalytics','GeneratingAI','BuildingReport','Completed','Failed')
-                        NOT NULL DEFAULT 'Queued',
-      progress_percent  INT          NOT NULL DEFAULT 0,
-      started_at        TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
-      completed_at      TIMESTAMP    NULL,
-      error_message     TEXT         NULL
-    )`,
-    "crm_tbl_ai_report_jobs created",
-    "Error creating crm_tbl_ai_report_jobs:"
-  );
-
-  // ── crm_tbl_ai_reports ───────────────────────────────────────────────────────
-  await runQuery(
-    `CREATE TABLE IF NOT EXISTS crm_tbl_ai_reports (
-      report_id             INT AUTO_INCREMENT PRIMARY KEY,
-      uuid                  VARCHAR(100) UNIQUE NOT NULL,
-      report_ref            VARCHAR(50)  UNIQUE NOT NULL,
-      report_name           VARCHAR(255) NOT NULL,
-      report_type           VARCHAR(100) NOT NULL,
-      report_status         ENUM('Completed','Failed') NOT NULL DEFAULT 'Completed',
-      report_version        INT          NOT NULL DEFAULT 1,
-      question              TEXT         NOT NULL,
-      filters               JSON         NULL,
-      report_json           LONGTEXT     NOT NULL,
-      model_used            VARCHAR(100) NOT NULL,
-      prompt_version        VARCHAR(20)  NOT NULL,
-      system_prompt_hash    VARCHAR(64)  NOT NULL,
-      query_hash            VARCHAR(64)  NOT NULL,
-      generation_time_ms    INT          NOT NULL DEFAULT 0,
-      created_by            INT          NULL,
-      created_at            TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (created_by) REFERENCES crm_tbl_admins(admin_id) ON DELETE SET NULL
-    )`,
-    "crm_tbl_ai_reports created",
-    "Error creating crm_tbl_ai_reports:"
-  );
-
-  // ── crm_tbl_ai_sessions ──────────────────────────────────────────────────────
-  await runQuery(
-    `CREATE TABLE IF NOT EXISTS crm_tbl_ai_sessions (
-      session_id              VARCHAR(100) PRIMARY KEY,
-      admin_id                INT          NOT NULL,
-      conversation_summary    TEXT         NULL,
-      last_report_uuid        VARCHAR(100) NULL,
-      created_at              TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
-      updated_at              TIMESTAMP    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      FOREIGN KEY (admin_id) REFERENCES crm_tbl_admins(admin_id) ON DELETE CASCADE
-    )`,
-    "crm_tbl_ai_sessions created",
-    "Error creating crm_tbl_ai_sessions:"
-  );
-
-  // ── crm_tbl_ai_session_messages ──────────────────────────────────────────────
-  await runQuery(
-    `CREATE TABLE IF NOT EXISTS crm_tbl_ai_session_messages (
-      message_id    INT AUTO_INCREMENT PRIMARY KEY,
-      session_id    VARCHAR(100) NOT NULL,
-      role          ENUM('user','assistant') NOT NULL,
-      content       TEXT         NOT NULL,
-      report_id     VARCHAR(100) NULL,
-      created_at    TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (session_id) REFERENCES crm_tbl_ai_sessions(session_id) ON DELETE CASCADE
-    )`,
-    "crm_tbl_ai_session_messages created",
-    "Error creating crm_tbl_ai_session_messages:"
-  );
-
-  // ── crm_tbl_ai_audit_logs ────────────────────────────────────────────────────
-  await runQuery(
-    `CREATE TABLE IF NOT EXISTS crm_tbl_ai_audit_logs (
-      audit_id      INT AUTO_INCREMENT PRIMARY KEY,
-      uuid          VARCHAR(100) UNIQUE NOT NULL,
-      request_id    VARCHAR(100) NOT NULL,
-      session_id    VARCHAR(100) NOT NULL,
-      report_id     VARCHAR(100) NULL,
-      job_id        VARCHAR(100) NULL,
-      query_hash    VARCHAR(64)  NULL,
-      question      TEXT         NOT NULL,
-      views_used    JSON         NOT NULL,
-      kpis_used     JSON         NOT NULL,
-      tokens_input  INT          NOT NULL DEFAULT 0,
-      tokens_output INT          NOT NULL DEFAULT 0,
-      model         VARCHAR(100) NOT NULL,
-      latency_ms    INT          NOT NULL DEFAULT 0,
-      errors        TEXT         NULL,
-      admin_id      INT          NULL,
-      export_type   VARCHAR(20)  NOT NULL DEFAULT 'None',
-      created_at    TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (admin_id) REFERENCES crm_tbl_admins(admin_id) ON DELETE SET NULL
-    )`,
-    "crm_tbl_ai_audit_logs created",
-    "Error creating crm_tbl_ai_audit_logs:"
-  );
-
-  // ── crm_tbl_ai_capabilities ──────────────────────────────────────────────────
-  await runQuery(
-    `CREATE TABLE IF NOT EXISTS crm_tbl_ai_capabilities (
-      capability_key  VARCHAR(100) PRIMARY KEY,
-      enabled         BOOLEAN   NOT NULL DEFAULT TRUE,
-      updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-    )`,
-    "crm_tbl_ai_capabilities created",
-    "Error creating crm_tbl_ai_capabilities:"
-  );
-
-  // Seed default capabilities
-  await runQuery(
-    `INSERT IGNORE INTO crm_tbl_ai_capabilities (capability_key, enabled) VALUES
-      ('executive_summary',      TRUE),
-      ('monthly_sales',          TRUE),
-      ('employee_performance',   TRUE),
-      ('project_health',         TRUE),
-      ('client_portfolio',       TRUE),
-      ('risk_assessment',        TRUE),
-      ('export_pdf',             TRUE),
-      ('export_excel',           TRUE),
-      ('export_csv',             TRUE),
-      ('export_html',            TRUE),
-      ('export_json',            TRUE),
-      ('forecasting',            FALSE),
-      ('scheduled_reports',      FALSE),
-      ('email_reports',          FALSE)`,
-    "Default AI capabilities seeded",
-    "Error seeding AI capabilities:"
-  );
-
-  // Seed default business rules
-  await runQuery(
-    `INSERT IGNORE INTO crm_tbl_ai_business_rules
-      (rule_key, rule_name, threshold_value, comparison_operator, severity, action_label, explanation)
-    VALUES
-      ('revenue_decline',         'Revenue Decline',           -5,  '<',  'High',   'Revenue Decline',         'Monthly revenue has dropped beyond the acceptable threshold of -5%.'),
-      ('low_conversion_rate',     'Low Lead Conversion Rate',  10,  '<',  'High',   'Conversion Warning',      'Lead conversion rate is below the minimum expected threshold of 10%.'),
-      ('followup_completion_low', 'Low Follow-up Completion',  75,  '<',  'Medium', 'Follow-up Alert',         'Follow-up task completion rate has fallen below 75%.'),
-      ('overdue_projects_high',   'High Overdue Projects',     5,   '>',  'High',   'Delivery Risk',           'More than 5 projects are past their deadline without completion.'),
-      ('revenue_growth_positive', 'Revenue Growth',            5,   '>=', 'Low',    'Positive Growth Signal',  'Monthly revenue has grown by 5% or more compared to the previous month.')`,
-    "Default AI business rules seeded",
-    "Error seeding AI business rules:"
-  );
-
-  // Seed view registry
-  await runQuery(
-    `INSERT IGNORE INTO crm_tbl_ai_view_registry
-      (view_name, purpose, expected_columns, view_version, expected_row_granularity, status, owner)
-    VALUES
-      ('vw_lead_summary',          'Lead aggregates by source and status',        '["source","lead_status","created_month","total_leads","converted_leads","conversion_rate"]',        '1.0', 'Monthly',  'Active', 'Analytics Team'),
-      ('vw_employee_performance',  'Employee conversion and project KPIs',        '["employee_id","role","leads_created","leads_converted","conversion_rate","followups_completed","projects_completed","avg_project_completion_days"]', '1.0', 'Employee', 'Active', 'Analytics Team'),
-      ('vw_employee_revenue',      'Revenue managed by each employee',            '["employee_id","role","total_revenue_managed","project_count"]',                                     '1.0', 'Employee', 'Active', 'Analytics Team'),
-      ('vw_project_status',        'Project counts by status and priority',       '["project_status","project_priority","total_budget","project_count","avg_completion_duration_days","projects_overdue_count"]', '1.0', 'Summary',  'Active', 'Analytics Team'),
-      ('vw_revenue_monthly',       'Monthly billing aggregates',                  '["onboarding_month","onboarding_year","monthly_revenue"]',                                          '1.0', 'Monthly',  'Active', 'Analytics Team'),
-      ('vw_client_revenue',        'Revenue contributions by client',             '["organisation_name","total_client_revenue","project_count"]',                                      '1.0', 'Client',   'Active', 'Analytics Team'),
-      ('vw_revenue_growth',        'Month-over-month revenue growth rates',       '["onboarding_month","monthly_revenue","previous_month_revenue","growth_rate_pct"]',                 '1.0', 'Monthly',  'Active', 'Analytics Team'),
-      ('vw_followup_performance',  'Followup completion and overdue tracking',    '["employee_id","followups_total","followups_completed","followups_pending","followups_overdue"]',   '1.0', 'Employee', 'Active', 'Analytics Team'),
-      ('vw_business_health',       'Cross-functional executive health snapshot',  '["active_projects_count","overdue_projects_count","total_monthly_revenue","total_leads_this_month","overall_conversion_rate","overall_followup_completion_rate"]', '1.0', 'Summary',  'Active', 'Analytics Team')`,
-    "AI view registry seeded",
-    "Error seeding AI view registry:"
-  );
-
-  // Seed report templates
-  await runQuery(
-    `INSERT IGNORE INTO crm_tbl_ai_report_templates
-      (template_name, structure, prompt_template_file, prompt_version, temperature)
-    VALUES
-      ('Monthly Sales',          '["executiveSummary","kpis","revenueChart","leadChart","recommendations","riskIndicators"]', 'monthlySales_v1.txt',      '1.0', 0.20),
-      ('Employee Performance',   '["executiveSummary","employeeRankings","kpis","followupStats","recommendations"]',          'employeeReport_v1.txt',    '1.0', 0.20),
-      ('Project Health',         '["executiveSummary","statusBreakdown","overdueList","completionTrend","riskIndicators"]',   'projectHealth_v1.txt',     '1.0', 0.20),
-      ('Client Portfolio',       '["executiveSummary","topClients","revenueByClient","retentionAnalysis"]',                   'clientGrowth_v1.txt',      '1.0', 0.20),
-      ('Risk Assessment',        '["executiveSummary","overdueProjects","pendingFollowups","riskMatrix","actions"]',          'riskAssessment_v1.txt',    '1.0', 0.20)`,
-    "Default AI report templates seeded",
-    "Error seeding AI report templates:"
-  );
-};
-
-// ==========================
 // CREATE ALL TABLES
 // ==========================
 const createAllTables = async () => {
@@ -804,7 +672,6 @@ const createAllTables = async () => {
     await createFollowupsTable();
     await createFollowupSummaryTable();
     await createBotSettingsTables();
-    await createAiReportingTables();
     await createReportingViews();
 
     console.log("Database initialized successfully.");

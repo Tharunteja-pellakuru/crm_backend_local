@@ -113,6 +113,7 @@ const exportEnquiries = async (req, res) => {
       e.full_name,
       e.email,
       e.phone_number,
+      e.service_type,
       e.website_url,
       e.source,
       e.message,
@@ -142,6 +143,7 @@ const exportEnquiries = async (req, res) => {
       Name: row.full_name || "-",
       Email: row.email || "-",
       Phone: row.phone_number || "-",
+      "Service Type": row.service_type || "-",
       Website: row.website_url || "-",
       Source: row.source || "-",
       Message: row.message || "-",
@@ -159,6 +161,7 @@ const exportEnquiries = async (req, res) => {
       "Name",
       "Email",
       "Phone",
+      "Service Type",
       "Website",
       "Source",
       "Message",
@@ -324,8 +327,7 @@ const exportFollowups = async (req, res) => {
       l.phone_number AS lead_phone,
       l.email AS lead_email,
       l.source AS lead_source,
-      -- Project & Client details
-      p.project_name,
+      -- Client details
       c.organisation_name AS client_org,
       c.client_name AS client_person,
       -- Summary & Audit
@@ -335,8 +337,7 @@ const exportFollowups = async (req, res) => {
       a2.full_name AS updated_by_name
     FROM crm_tbl_followups f
     LEFT JOIN crm_tbl_leads l ON f.lead_id = l.lead_id
-    LEFT JOIN crm_tbl_projects p ON f.project_id = p.project_id
-    LEFT JOIN crm_tbl_clients c ON p.client_id = c.client_id
+    LEFT JOIN crm_tbl_clients c ON l.lead_id = c.lead_id
     LEFT JOIN crm_tbl_followUpSummary s ON f.followup_id = s.followup_id
     LEFT JOIN crm_tbl_admins a1 ON f.created_by = a1.admin_id
     LEFT JOIN crm_tbl_admins a2 ON f.updated_by = a2.admin_id
@@ -355,7 +356,6 @@ const exportFollowups = async (req, res) => {
     const transformedData = results.map((row, index) => ({
       "S.No": index + 1,
       "Follow-up ID": row.followup_id,
-      "Context": row.project_name ? "Project" : "Lead",
       "Title": row.followup_title || "-",
       "Description": row.followup_description || "-",
       
@@ -364,7 +364,6 @@ const exportFollowups = async (req, res) => {
       "Lead Phone": row.lead_phone || "-",
       "Lead Email": row.lead_email || "-",
       "Source": row.lead_source || "-",
-      "Project Name": row.project_name || "-",
       "Client Organization": row.client_org || "-",
       "Contact Person": row.client_person || "-",
       
@@ -388,14 +387,12 @@ const exportFollowups = async (req, res) => {
     const headers = [
       "S.No",
       "Follow-up ID",
-      "Context",
       "Title",
       "Description",
       "Lead Name",
       "Lead Phone",
       "Lead Email",
       "Source",
-      "Project Name",
       "Client Organization",
       "Contact Person",
       "Scheduled Date & Time",

@@ -46,19 +46,19 @@ async function seed() {
     // 3. Seed Enquiries
     console.log("Seeding enquiries...");
     const enquiries = [
-      { uuid: uuidv4(), name: "Aditya Roy", email: "aditya@roysolutions.com", phone: "9876543210", web: "roysolutions.com", src: "Google", msg: "Interested in custom CRM integration service.", status: "Converted" },
-      { uuid: uuidv4(), name: "Meera Nair", email: "meera@techcorp.in", phone: "9812345670", web: "techcorp.in", src: "LinkedIn", msg: "Need quotation for mobile app development.", status: "Converted" },
-      { uuid: uuidv4(), name: "Rohan Das", email: "rohan@webstars.co", phone: "9823456781", web: "webstars.co", src: "Referral", msg: "E-commerce platform setup support required.", status: "Converted" },
-      { uuid: uuidv4(), name: "Karan Johar", email: "karan@dharmaprod.com", phone: "9834567892", web: "dharmaprod.com", src: "Cold Call", msg: "Seeking SEO services for entertainment portal.", status: "New" },
-      { uuid: uuidv4(), name: "Tanvi Sen", email: "tanvi@senstudios.com", phone: "9845678903", web: "senstudios.com", src: "Website", msg: "Looking for UI/UX redesign consultants.", status: "Hold" },
-      { uuid: uuidv4(), name: "Amit Shah", email: "amit@polity.in", phone: "9856789014", web: "polity.in", src: "Google", msg: "Need database migration consultation.", status: "Dismissed" },
+      { uuid: uuidv4(), name: "Aditya Roy", email: "aditya@roysolutions.com", phone: "9876543210", service_type: "Custom Web Application", web: "roysolutions.com", src: "Google", msg: "Interested in custom CRM integration service.", status: "Converted" },
+      { uuid: uuidv4(), name: "Meera Nair", email: "meera@techcorp.in", phone: "9812345670", service_type: "Mobile App Development", web: "techcorp.in", src: "LinkedIn", msg: "Need quotation for mobile app development.", status: "Converted" },
+      { uuid: uuidv4(), name: "Rohan Das", email: "rohan@webstars.co", phone: "9823456781", service_type: "E-commerce Development", web: "webstars.co", src: "Referral", msg: "E-commerce platform setup support required.", status: "Converted" },
+      { uuid: uuidv4(), name: "Karan Johar", email: "karan@dharmaprod.com", phone: "9834567892", service_type: "SEO / AEO / GEO", web: "dharmaprod.com", src: "Cold Call", msg: "Seeking SEO services for entertainment portal.", status: "New" },
+      { uuid: uuidv4(), name: "Tanvi Sen", email: "tanvi@senstudios.com", phone: "9845678903", service_type: "UI/UX Design", web: "senstudios.com", src: "Website", msg: "Looking for UI/UX redesign consultants.", status: "Hold" },
+      { uuid: uuidv4(), name: "Amit Shah", email: "amit@polity.in", phone: "9856789014", service_type: "AMC / Technology Support", web: "polity.in", src: "Google", msg: "Need database migration consultation.", status: "Dismissed" },
     ];
 
     const enquiryIds = {};
     for (const enq of enquiries) {
       const [res] = await db.query(
-        `INSERT INTO crm_tbl_enquiries (uuid, full_name, email, phone_number, website_url, source, message, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [enq.uuid, enq.name, enq.email, enq.phone, enq.web, enq.src, enq.msg, enq.status]
+        `INSERT INTO crm_tbl_enquiries (uuid, full_name, email, phone_number, service_type, website_url, source, message, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [enq.uuid, enq.name, enq.email, enq.phone, enq.service_type, enq.web, enq.src, enq.msg, enq.status]
       );
       enquiryIds[enq.name] = res.insertId;
     }
@@ -220,8 +220,8 @@ async function seed() {
 
     for (const f of followups) {
       await db.query(
-        `INSERT INTO crm_tbl_followups (uuid, followup_title, followup_description, followup_datetime, followup_mode, followup_status, followup_priority, lead_id, project_id, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [f.uuid, f.title, f.desc, f.dt, f.mode, f.status, f.priority, f.lead, f.project, f.creator]
+        `INSERT INTO crm_tbl_followups (uuid, followup_title, followup_description, followup_datetime, followup_mode, followup_status, followup_priority, lead_id, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [f.uuid, f.title, f.desc, f.dt, f.mode, f.status, f.priority, f.lead, f.creator]
       );
     }
 

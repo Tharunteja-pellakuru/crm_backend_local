@@ -283,34 +283,7 @@ const deleteProject = async (req, res) => {
   try {
     const { id } = req.params;
 
-    // 1. First, get all followup_ids associated with this project
-    const [followups] = await pool.query(
-      "SELECT followup_id FROM crm_tbl_followups WHERE project_id = ?",
-      [id]
-    );
-
-    // 2. Delete associated summaries first (before deleting followups)
-    if (followups.length > 0) {
-      const followupIds = followups.map((f) => f.followup_id);
-      const placeholders = followupIds.map(() => "?").join(",");
-      try {
-        await pool.query(
-          `DELETE FROM crm_tbl_followUpSummary WHERE followup_id IN (${placeholders})`,
-          followupIds
-        );
-      } catch (summaryErr) {
-        console.error("Error deleting related follow-up summaries in deleteProject:", summaryErr.message);
-      }
-    }
-
-    // 3. Delete associated follow-ups
-    try {
-      await pool.query("DELETE FROM crm_tbl_followups WHERE project_id = ?", [id]);
-    } catch (followupErr) {
-      console.error("Error deleting related follow-ups in deleteProject:", followupErr.message);
-    }
-
-    // 4. Finally delete the project itself
+    // Delete the project itself
     const deleteProjectQuery = "DELETE FROM crm_tbl_projects WHERE project_id = ?";
     const [result] = await pool.query(deleteProjectQuery, [id]);
 
@@ -319,7 +292,7 @@ const deleteProject = async (req, res) => {
     }
 
     res.status(200).json({
-      message: "Project and related data deleted successfully!",
+      message: "Project deleted successfully!",
     });
   } catch (err) {
     console.error("Database error deleting project:", err.message);

@@ -43,6 +43,7 @@ const addEnquiry = async (req, res) => {
       full_name,
       email,
       phone_number,
+      service_type,
       website_url,
       source = "",
       message,
@@ -74,13 +75,14 @@ const addEnquiry = async (req, res) => {
       }
     }
 
-    const query = `INSERT INTO crm_tbl_enquiries (uuid, full_name, email, phone_number, website_url, source, message, status, remarks, created_by) VALUES (?,?,?,?,?,?,?,?,?,?)`;
+    const query = `INSERT INTO crm_tbl_enquiries (uuid, full_name, email, phone_number, service_type, website_url, source, message, status, remarks, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)`;
 
     const [result] = await pool.query(query, [
       uuid,
       full_name,
       email,
       phone_number,
+      service_type || null,
       website_url,
       source,
       message,
@@ -200,6 +202,7 @@ const updateEnquiry = async (req, res) => {
       full_name,
       email,
       phone_number,
+      service_type,
       website_url,
       source,
       message,
@@ -241,6 +244,7 @@ const updateEnquiry = async (req, res) => {
         full_name = ?, 
         email = ?, 
         phone_number = ?, 
+        service_type = ?, 
         website_url = ?, 
         source = ?, 
         message = ?, 
@@ -254,6 +258,7 @@ const updateEnquiry = async (req, res) => {
       full_name !== undefined ? full_name : currentEnquiry.full_name,
       email !== undefined ? email : currentEnquiry.email,
       phone_number !== undefined ? phone_number : currentEnquiry.phone_number,
+      service_type !== undefined ? service_type : currentEnquiry.service_type,
       website_url !== undefined ? website_url : currentEnquiry.website_url,
       source !== undefined ? source : currentEnquiry.source,
       message !== undefined ? message : currentEnquiry.message,
