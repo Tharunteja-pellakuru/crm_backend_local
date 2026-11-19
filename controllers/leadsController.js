@@ -197,14 +197,10 @@ const getLeads = async (req, res) => {
       SELECT 
         l.*, 
         l.lead_id AS id,
-        c.organisation_name AS client_organisation,
-        c.client_state AS client_state,
-        c.client_country AS client_country,
-        c.client_currency AS client_currency,
+        l.organisation_name AS client_organisation,
         created_admin.full_name AS created_by_name,
         converted_admin.full_name AS converted_by_name
       FROM crm_tbl_leads l
-      LEFT JOIN crm_tbl_clients c ON l.lead_id = c.lead_id
       LEFT JOIN crm_tbl_admins created_admin ON l.created_by = created_admin.admin_id
       LEFT JOIN crm_tbl_admins converted_admin ON l.converted_by = converted_admin.admin_id
     `;

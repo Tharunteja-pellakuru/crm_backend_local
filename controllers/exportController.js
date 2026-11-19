@@ -327,9 +327,9 @@ const exportFollowups = async (req, res) => {
       l.phone_number AS lead_phone,
       l.email AS lead_email,
       l.source AS lead_source,
-      -- Client details
-      c.organisation_name AS client_org,
-      c.client_name AS client_person,
+      -- Lead / Organization details
+      l.organisation_name AS client_org,
+      l.full_name AS client_person,
       -- Summary & Audit
       s.conclusion_message,
       s.completed_at,
@@ -337,7 +337,6 @@ const exportFollowups = async (req, res) => {
       a2.full_name AS updated_by_name
     FROM crm_tbl_followups f
     LEFT JOIN crm_tbl_leads l ON f.lead_id = l.lead_id
-    LEFT JOIN crm_tbl_clients c ON l.lead_id = c.lead_id
     LEFT JOIN crm_tbl_followUpSummary s ON f.followup_id = s.followup_id
     LEFT JOIN crm_tbl_admins a1 ON f.created_by = a1.admin_id
     LEFT JOIN crm_tbl_admins a2 ON f.updated_by = a2.admin_id
@@ -499,209 +498,7 @@ const exportFollowups = async (req, res) => {
   }
 };
 
-// 4. CLIENTS EXPORT
-const exportClients = async (req, res) => {
-  const query = `
-    SELECT
-      c.client_id,
-      c.uuid,
-      c.organisation_name,
-      c.client_name,
-      c.client_country,
-      c.client_state,
-      c.client_currency,
-      c.client_status,
-      l.full_name AS lead_name,
-      l.source AS lead_source,
-      GROUP_CONCAT(p.project_name SEPARATOR ', ') AS project_names,
-      c.created_at,
-      c.updated_at,
-      a1.full_name AS created_by_name,
-      a2.full_name AS updated_by_name
-    FROM crm_tbl_clients c
-    LEFT JOIN crm_tbl_leads l ON c.lead_id = l.lead_id
-    LEFT JOIN crm_tbl_projects p ON c.client_id = p.client_id
-    LEFT JOIN crm_tbl_admins a1 ON c.created_by = a1.admin_id
-    LEFT JOIN crm_tbl_admins a2 ON c.updated_by = a2.admin_id
-    GROUP BY c.client_id
-    ORDER BY c.created_at DESC
-  `;
-
-  try {
-    const [results] = await pool.query(query);
-
-    if (results.length === 0) {
-      return res.status(404).json({ message: "Empty records" });
-    }
-
-    // Transform data for Excel
-    const transformedData = results.map((row, index) => ({
-      "S.No": index + 1,
-      "Client ID": row.client_id,
-      "Organization Name": row.organisation_name || "-",
-      "Contact Person": row.client_name || "-",
-      "Project Name": row.project_names || "-",
-      Country: row.client_country || "-",
-      State: row.client_state || "-",
-      Currency: row.client_currency || "-",
-      Status: row.client_status || "Active",
-      "Converted From Lead": row.lead_name || "-",
-      "Source": row.lead_source || "-",
-      "Created Date": formatDateTime(row.created_at),
-      "Updated Date": formatDateTime(row.updated_at),
-      "Created By": row.created_by_name || "System",
-      "Updated By": row.updated_by_name || "-",
-    }));
-
-    const headers = [
-      "S.No",
-      "Client ID",
-      "Organization Name",
-      "Contact Person",
-      "Project Name",
-      "Country",
-      "State",
-      "Currency",
-      "Status",
-      "Converted From Lead",
-      "Source",
-      "Created Date",
-      "Updated Date",
-      "Created By",
-      "Updated By",
-    ];
-
-    const workbook = await createExcelWorkbook(
-      transformedData,
-      headers,
-      "Clients",
-      "CRM Clients Export",
-    );
-
-    res.setHeader(
-      "Content-Type",
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    );
-    res.setHeader(
-      "Content-Disposition",
-      "attachment; filename=clients_export.xlsx",
-    );
-
-    await workbook.xlsx.write(res);
-    res.end();
-  } catch (err) {
-    console.error("Error exporting clients:", err);
-    return res.status(500).json({ message: "Error exporting clients" });
-  }
-};
-
-// 5. PROJECTS EXPORT
-const exportProjects = async (req, res) => {
-  const query = `
-    SELECT
-      p.project_id,
-      p.uuid,
-      p.project_name,
-      p.project_description,
-      p.project_category,
-      p.project_status,
-      p.project_priority,
-      p.project_budget,
-      p.onboarding_date,
-      p.deadline_date,
-      p.scope_document,
-      c.client_name,
-      c.organisation_name AS org_name,
-      l.source AS lead_source,
-      p.created_at,
-      p.updated_at,
-      a1.full_name AS created_by_name,
-      a2.full_name AS updated_by_name
-    FROM crm_tbl_projects p
-    LEFT JOIN crm_tbl_clients c ON p.client_id = c.client_id
-    LEFT JOIN crm_tbl_leads l ON p.lead_id = l.lead_id
-    LEFT JOIN crm_tbl_admins a1 ON p.created_by = a1.admin_id
-    LEFT JOIN crm_tbl_admins a2 ON p.updated_by = a2.admin_id
-    ORDER BY p.created_at DESC
-  `;
-
-  try {
-    const [results] = await pool.query(query);
-
-    if (results.length === 0) {
-      return res.status(404).json({ message: "Empty records" });
-    }
-
-    // Transform data for Excel
-    const transformedData = results.map((row, index) => ({
-      "S.No": index + 1,
-      "Project ID": row.project_id,
-      "Project Name": row.project_name || "-",
-      "Org Name": row.org_name || "-",
-      "Client Name": row.client_name || "-",
-      "Source": row.lead_source || "-",
-      Description: row.project_description || "-",
-      Category: row.project_category || "Tech",
-      Status: row.project_status || "In Progress",
-      Priority: row.project_priority || "High",
-      Budget: row.project_budget
-        ? `₹${row.project_budget.toLocaleString("en-IN")}`
-        : "-",
-      "Onboarding Date": formatDate(row.onboarding_date),
-      Deadline: formatDate(row.deadline_date),
-      "Scope Document": row.scope_document ? row.scope_document.split('/').pop() : "-",
-      "Created Date": formatDateTime(row.created_at),
-      "Updated Date": formatDateTime(row.updated_at),
-      "Created By": row.created_by_name || "System",
-      "Updated By": row.updated_by_name || "-",
-    }));
-
-    const headers = [
-      "S.No",
-      "Project ID",
-      "Project Name",
-      "Org Name",
-      "Client Name",
-      "Source",
-      "Description",
-      "Category",
-      "Status",
-      "Priority",
-      "Budget",
-      "Onboarding Date",
-      "Deadline",
-      "Scope Document",
-      "Created Date",
-      "Updated Date",
-      "Created By",
-      "Updated By",
-    ];
-
-    const workbook = await createExcelWorkbook(
-      transformedData,
-      headers,
-      "Projects",
-      "CRM Projects Export",
-    );
-
-    res.setHeader(
-      "Content-Type",
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    );
-    res.setHeader(
-      "Content-Disposition",
-      "attachment; filename=projects_export.xlsx",
-    );
-
-    await workbook.xlsx.write(res);
-    res.end();
-  } catch (err) {
-    console.error("Error exporting projects:", err);
-    return res.status(500).json({ message: "Error exporting projects" });
-  }
-};
-
-// BONUS: ALL-IN-ONE CRM EXPORT
+// 4. ALL-IN-ONE CRM EXPORT
 const exportAllCRMData = async (req, res) => {
   const query = `
     SELECT
@@ -709,15 +506,11 @@ const exportAllCRMData = async (req, res) => {
       l.phone_number,
       l.email,
       l.source AS lead_source,
-      c.organisation_name,
-      p.project_name,
-      p.project_status,
+      l.organisation_name,
       f.followup_title,
       f.followup_datetime,
       f.followup_status
     FROM crm_tbl_leads l
-    LEFT JOIN crm_tbl_clients c ON c.lead_id = l.lead_id
-    LEFT JOIN crm_tbl_projects p ON p.client_id = c.client_id
     LEFT JOIN crm_tbl_followups f ON f.lead_id = l.lead_id
     ORDER BY l.created_at DESC
   `;
@@ -737,8 +530,6 @@ const exportAllCRMData = async (req, res) => {
       Email: row.email || "-",
       "Source": row.lead_source || "-",
       Organization: row.organisation_name || "-",
-      "Project Name": row.project_name || "-",
-      "Project Status": row.project_status || "-",
       "Last Follow-up": row.followup_title || "-",
       "Follow-up Date": formatDateTime(row.followup_datetime),
       "Follow-up Status": row.followup_status || "-",
@@ -751,8 +542,6 @@ const exportAllCRMData = async (req, res) => {
       "Email",
       "Source",
       "Organization",
-      "Project Name",
-      "Project Status",
       "Last Follow-up",
       "Follow-up Date",
       "Follow-up Status",
@@ -786,7 +575,5 @@ module.exports = {
   exportEnquiries,
   exportLeads,
   exportFollowups,
-  exportClients,
-  exportProjects,
   exportAllCRMData,
 };

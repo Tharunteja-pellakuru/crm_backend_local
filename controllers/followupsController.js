@@ -29,20 +29,14 @@ const formatLocalDateTimeField = (dateVal) => {
   return dateVal;
 };
 
-// Helper to resolve lead_id from either lead_id or client_id
+// Helper to resolve lead_id
 const resolveLeadId = async (id) => {
   if (!id) return null;
-  // First check if it's a valid lead_id
   const [leads] = await pool.query("SELECT lead_id FROM crm_tbl_leads WHERE lead_id = ?", [id]);
   if (leads.length > 0) {
     return id;
   }
-  // If not found in leads, check if it's a client_id and get its lead_id
-  const [clients] = await pool.query("SELECT lead_id FROM crm_tbl_clients WHERE client_id = ?", [id]);
-  if (clients.length > 0) {
-    return clients[0].lead_id;
-  }
-  return id; // Fallback
+  return id;
 };
 
 const createNewFollowup = async (req, res) => {
@@ -129,13 +123,12 @@ const createNewFollowup = async (req, res) => {
     // Fetch the fully enriched followup record to return consistent data
     const queryEnriched = `
       SELECT f.*, s.conclusion_message as follow_brief, s.completed_at, s.completed_by, 
-             c.organisation_name as clientOrganisation, c.client_name as clientName, c.client_id as mappedClientId,
-             COALESCE(c.lead_id, f.lead_id) as originalLeadId,
+             l.organisation_name as clientOrganisation, l.full_name as clientName, f.lead_id as mappedClientId,
+             f.lead_id as originalLeadId,
              a.full_name AS created_by_name
       FROM crm_tbl_followups f
       LEFT JOIN crm_tbl_followUpSummary s ON f.followup_id = s.followup_id
       LEFT JOIN crm_tbl_leads l ON f.lead_id = l.lead_id
-      LEFT JOIN crm_tbl_clients c ON l.lead_id = c.lead_id
       LEFT JOIN crm_tbl_admins a ON f.created_by = a.admin_id
       WHERE f.followup_id = ?
     `;
@@ -175,13 +168,12 @@ const getAllFollowups = async (req, res) => {
   try {
     let query = `
       SELECT f.*, s.conclusion_message as follow_brief, s.completed_at, s.completed_by, 
-             c.organisation_name as clientOrganisation, c.client_name as clientName, c.client_id as mappedClientId,
-             COALESCE(c.lead_id, f.lead_id) as originalLeadId,
+             l.organisation_name as clientOrganisation, l.full_name as clientName, f.lead_id as mappedClientId,
+             f.lead_id as originalLeadId,
              a.full_name AS created_by_name
       FROM crm_tbl_followups f
       LEFT JOIN crm_tbl_followUpSummary s ON f.followup_id = s.followup_id
       LEFT JOIN crm_tbl_leads l ON f.lead_id = l.lead_id
-      LEFT JOIN crm_tbl_clients c ON l.lead_id = c.lead_id
       LEFT JOIN crm_tbl_admins a ON f.created_by = a.admin_id
     `;
     const params = [];
@@ -388,10 +380,9 @@ const getClientFollowups = async (req, res) => {
     }
 
     let whereClause = `
-      WHERE (f.lead_id = ? 
-         OR f.lead_id = (SELECT lead_id FROM crm_tbl_clients WHERE client_id = ?))
+      WHERE f.lead_id = ?
     `;
-    const params = [clientId, clientId];
+    const params = [clientId];
 
     if (req.user?.role === 'BDM') {
       whereClause += ` AND f.created_by = ?`;
@@ -402,13 +393,12 @@ const getClientFollowups = async (req, res) => {
 
     const query = `
       SELECT f.*, s.conclusion_message as follow_brief, s.completed_at, s.completed_by, 
-             c.organisation_name as clientOrganisation, c.client_name as clientName, c.client_id as mappedClientId,
-             COALESCE(c.lead_id, f.lead_id) as originalLeadId,
+             l.organisation_name as clientOrganisation, l.full_name as clientName, f.lead_id as mappedClientId,
+             f.lead_id as originalLeadId,
              a.full_name AS created_by_name
       FROM crm_tbl_followups f
       LEFT JOIN crm_tbl_followUpSummary s ON f.followup_id = s.followup_id
       LEFT JOIN crm_tbl_leads l ON f.lead_id = l.lead_id
-      LEFT JOIN crm_tbl_clients c ON l.lead_id = c.lead_id
       LEFT JOIN crm_tbl_admins a ON f.created_by = a.admin_id
       ${whereClause}
       ORDER BY f.followup_datetime DESC
