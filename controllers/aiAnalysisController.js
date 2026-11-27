@@ -145,7 +145,7 @@ STRICT RULES:
 
 Input Enquiry:
 Name: ${enquiry.name}
-Email: ${enquiry.email}
+Email: ${enquiry.email || "Not provided"}
 Phone: ${enquiry.phone || "Not provided"}
 Website: ${enquiry.website || "Not provided"}
 Message: ${enquiry.message}
@@ -257,7 +257,7 @@ const batchAnalyzeEnquiries = async (req, res) => {
         (e, index) => `
 ENTRY_ID: ${index}
 Name: ${e.name}
-Email: ${e.email}
+Email: ${e.email || "Not provided"}
 Message: ${e.message}
 `
       )

@@ -93,7 +93,7 @@ const createEnquiriesTable = async () => {
       enquiry_id INT AUTO_INCREMENT PRIMARY KEY,
       uuid VARCHAR(100) UNIQUE NOT NULL,
       full_name VARCHAR(250),
-      email VARCHAR(250),
+      email VARCHAR(250) NULL DEFAULT NULL,
       phone_number VARCHAR(20),
       service_type ENUM(
         'UI/UX Design',
@@ -164,6 +164,13 @@ const createEnquiriesTable = async () => {
       }
     });
   });
+
+  // Schema migration: ensure email column is nullable in existing tables
+  await runQuery(
+    `ALTER TABLE crm_tbl_enquiries MODIFY COLUMN email VARCHAR(250) NULL DEFAULT NULL`,
+    "Enquiries email column updated to nullable",
+    "Error updating enquiries email column:"
+  );
 };
 
 // ==========================
@@ -176,7 +183,7 @@ const createLeadsTable = async () => {
       uuid CHAR(36) UNIQUE,
       full_name VARCHAR(100) NOT NULL,
       phone_number VARCHAR(20),
-      email VARCHAR(250),
+      email VARCHAR(250) NULL DEFAULT NULL,
       lead_status VARCHAR(50),
       website_url TEXT,
       source VARCHAR(255) DEFAULT NULL,

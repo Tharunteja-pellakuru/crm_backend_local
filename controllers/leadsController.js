@@ -62,13 +62,15 @@ const createLead = async (req, res) => {
       created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)`;
 
     const sanitizedCode = sanitizeCountryCode(country_code);
+    const normalizedEmail =
+      typeof email === "string" ? email.trim() || null : email ?? null;
     const [result] = await pool.query(query, [
       uuid,
       full_name,
       phone_number,
       lead_status,
       website_url,
-      email,
+      normalizedEmail,
       message,
       sanitizedCode,
       enquiry_id,

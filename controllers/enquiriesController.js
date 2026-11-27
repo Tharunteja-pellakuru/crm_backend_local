@@ -6,6 +6,9 @@ const { JWT_SECRET } = require("../middleware/authMiddleware");
 
 const pool = db.promise;
 
+const normalizeOptionalEmail = (email) =>
+  typeof email === "string" ? email.trim() || null : email ?? null;
+
 const getEnquiries = async (req, res) => {
   try {
     let query = `
@@ -51,13 +54,18 @@ const addEnquiry = async (req, res) => {
       remarks = "",
     } = req.body;
 
+    const normalizedEmail = normalizeOptionalEmail(email);
+
     // Validation
-    const error = validateRequest(req.body, {
-      full_name: { required: true, minLength: 2 },
-      email: { required: false, pattern: /^\S+@\S+\.\S+$/ },
-      phone_number: { required: true, minLength: 10 },
-      source: { required: false },
-    });
+    const error = validateRequest(
+      { ...req.body, email: normalizedEmail },
+      {
+        full_name: { required: true, minLength: 2 },
+        email: { required: false, pattern: /^\S+@\S+\.\S+$/ },
+        phone_number: { required: true, minLength: 10 },
+        source: { required: false },
+      }
+    );
 
     if (error) {
       return res.status(400).json({ message: error.message });
@@ -80,7 +88,7 @@ const addEnquiry = async (req, res) => {
     const [result] = await pool.query(query, [
       uuid,
       full_name,
-      email,
+      normalizedEmail,
       phone_number,
       service_type || null,
       website_url,
@@ -210,13 +218,19 @@ const updateEnquiry = async (req, res) => {
       remarks,
     } = req.body;
 
+    const normalizedEmail =
+      email !== undefined ? normalizeOptionalEmail(email) : undefined;
+
     // Validation
-    const error = validateRequest(req.body, {
-      full_name: { required: true, minLength: 2 },
-      email: { required: false, pattern: /^\S+@\S+\.\S+$/ },
-      phone_number: { required: true, minLength: 10 },
-      source: { required: false },
-    });
+    const error = validateRequest(
+      { ...req.body, email: normalizedEmail },
+      {
+        full_name: { required: true, minLength: 2 },
+        email: { required: false, pattern: /^\S+@\S+\.\S+$/ },
+        phone_number: { required: true, minLength: 10 },
+        source: { required: false },
+      }
+    );
 
     if (error) {
       return res.status(400).json({ message: error.message });
@@ -256,7 +270,7 @@ const updateEnquiry = async (req, res) => {
 
     await pool.query(updateQuery, [
       full_name !== undefined ? full_name : currentEnquiry.full_name,
-      email !== undefined ? email : currentEnquiry.email,
+      normalizedEmail !== undefined ? normalizedEmail : currentEnquiry.email,
       phone_number !== undefined ? phone_number : currentEnquiry.phone_number,
       service_type !== undefined ? service_type : currentEnquiry.service_type,
       website_url !== undefined ? website_url : currentEnquiry.website_url,
@@ -293,7 +307,7 @@ const updateEnquiry = async (req, res) => {
         [
           full_name !== undefined ? full_name : currentEnquiry.full_name,
           phone_number !== undefined ? phone_number : currentEnquiry.phone_number,
-          email !== undefined ? email : currentEnquiry.email,
+          normalizedEmail !== undefined ? normalizedEmail : currentEnquiry.email,
           website_url !== undefined ? website_url : currentEnquiry.website_url,
           message !== undefined ? message : currentEnquiry.message,
           source !== undefined ? source : currentEnquiry.source,
