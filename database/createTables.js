@@ -171,6 +171,13 @@ const createEnquiriesTable = async () => {
     "Enquiries email column updated to nullable",
     "Error updating enquiries email column:"
   );
+
+  // Schema migration: ensure status ENUM includes 'Read'
+  await runQuery(
+    `ALTER TABLE crm_tbl_enquiries MODIFY COLUMN status ENUM('New', 'Read', 'Hold', 'Dismissed', 'Converted') DEFAULT 'New'`,
+    "Enquiries status ENUM updated",
+    "Error updating enquiries status ENUM:"
+  );
 };
 
 // ==========================
