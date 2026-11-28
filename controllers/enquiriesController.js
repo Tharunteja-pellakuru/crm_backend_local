@@ -25,7 +25,7 @@ const getEnquiries = async (req, res) => {
       query += ` WHERE e.created_by = ?`;
       params.push(req.user.admin_id);
     } else if (req.user?.role === 'Manager') {
-      query += ` WHERE a.role != 'Administrator' OR e.created_by IS NULL`;
+      query += ` WHERE a.role != 'Super Admin' OR e.created_by IS NULL`;
     }
 
     query += ` ORDER BY e.enquiry_id DESC`;

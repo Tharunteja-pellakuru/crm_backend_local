@@ -29,7 +29,7 @@ const getAllAdminUsers = async (req, res) => {
 
     query += ` ORDER BY 
       CASE 
-        WHEN role = 'Administrator' THEN 0 
+        WHEN role = 'Super Admin' THEN 0 
         ELSE 1 
       END, 
       created_at DESC`;
@@ -82,11 +82,11 @@ const createAdminUser = async (req, res) => {
       if (role !== 'BDM') {
         return res.status(403).json({ message: "Managers can only create BDMs." });
       }
-    } else if (currentUserRole !== 'Administrator') {
-      // If they are not Administrator and not Manager (e.g. BDM), they cannot create anyone
+    } else if (currentUserRole !== 'Super Admin') {
+      // If they are not Super Admin and not Manager (e.g. BDM), they cannot create anyone
       return res.status(403).json({ message: "You do not have permission to create users." });
     }
-    // Administrator can create any role (Manager, BDM, Admin)
+    // Super Admin can create any role (Manager, BDM, Admin)
 
     const query = `
       INSERT INTO crm_tbl_admins 
@@ -260,11 +260,11 @@ const deleteAdminUser = async (req, res) => {
 
       const user = results[0];
 
-      // Prevent deletion of Administrator
-      if (user.role === "Administrator") {
+      // Prevent deletion of Super Admin
+      if (user.role === "Super Admin") {
         return res
           .status(403)
-          .json({ message: "Administrator cannot be deleted" });
+          .json({ message: "Super Admin cannot be deleted" });
       }
 
       // Delete user from database

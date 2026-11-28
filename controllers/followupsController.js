@@ -182,7 +182,7 @@ const getAllFollowups = async (req, res) => {
       query += ` WHERE f.created_by = ?`;
       params.push(req.user.admin_id);
     } else if (req.user?.role === 'Manager') {
-      query += ` WHERE a.role != 'Administrator' OR f.created_by IS NULL`;
+      query += ` WHERE a.role != 'Super Admin' OR f.created_by IS NULL`;
     }
 
     query += ` ORDER BY f.followup_datetime ASC`;
@@ -388,7 +388,7 @@ const getClientFollowups = async (req, res) => {
       whereClause += ` AND f.created_by = ?`;
       params.push(req.user.admin_id);
     } else if (req.user?.role === 'Manager') {
-      whereClause += ` AND (a.role != 'Administrator' OR f.created_by IS NULL)`;
+      whereClause += ` AND (a.role != 'Super Admin' OR f.created_by IS NULL)`;
     }
 
     const query = `

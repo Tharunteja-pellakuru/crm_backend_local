@@ -212,7 +212,7 @@ const getLeads = async (req, res) => {
       query += ` WHERE l.created_by = ?`;
       params.push(req.user.admin_id);
     } else if (req.user?.role === 'Manager') {
-      query += ` WHERE created_admin.role != 'Administrator' OR l.created_by IS NULL`;
+      query += ` WHERE created_admin.role != 'Super Admin' OR l.created_by IS NULL`;
     }
 
     query += ` ORDER BY l.lead_id DESC`;

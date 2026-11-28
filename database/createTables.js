@@ -108,7 +108,7 @@ const createEnquiriesTable = async () => {
       website_url TEXT,
       source VARCHAR(100) DEFAULT '',
       message TEXT,
-      status ENUM('New', 'Hold', 'Dismissed', 'Converted') DEFAULT 'New',
+      status ENUM('New', 'Read', 'Hold', 'Dismissed', 'Converted') DEFAULT 'New',
       remarks TEXT,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
