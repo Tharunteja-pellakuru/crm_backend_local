@@ -123,7 +123,9 @@ const createNewFollowup = async (req, res) => {
     // Fetch the fully enriched followup record to return consistent data
     const queryEnriched = `
       SELECT f.*, s.conclusion_message as follow_brief, s.completed_at, s.completed_by, 
-             l.organisation_name as clientOrganisation, l.full_name as clientName, f.lead_id as mappedClientId,
+             NULL as clientOrganisation, l.full_name as clientName,
+             l.phone_number as leadPhone, l.country_code as leadCountryCode, l.email as leadEmail,
+             f.lead_id as mappedClientId,
              f.lead_id as originalLeadId,
              a.full_name AS created_by_name
       FROM crm_tbl_followups f
@@ -140,6 +142,10 @@ const createNewFollowup = async (req, res) => {
       uuid: f.uuid,
       leadId: f.originalLeadId || f.lead_id,
       clientId: f.mappedClientId || f.lead_id,
+      leadName: f.clientName || null,
+      leadPhone: f.leadPhone || null,
+      leadCountryCode: f.leadCountryCode || null,
+      leadEmail: f.leadEmail || null,
       projectId: null,
       projectName: null,
       title: f.followup_title,
@@ -168,7 +174,9 @@ const getAllFollowups = async (req, res) => {
   try {
     let query = `
       SELECT f.*, s.conclusion_message as follow_brief, s.completed_at, s.completed_by, 
-             l.organisation_name as clientOrganisation, l.full_name as clientName, f.lead_id as mappedClientId,
+             NULL as clientOrganisation, l.full_name as clientName,
+             l.phone_number as leadPhone, l.country_code as leadCountryCode, l.email as leadEmail,
+             f.lead_id as mappedClientId,
              f.lead_id as originalLeadId,
              a.full_name AS created_by_name
       FROM crm_tbl_followups f
@@ -193,6 +201,10 @@ const getAllFollowups = async (req, res) => {
       uuid: f.uuid,
       leadId: f.originalLeadId || f.lead_id,
       clientId: f.mappedClientId || f.lead_id,
+      leadName: f.clientName || null,
+      leadPhone: f.leadPhone || null,
+      leadCountryCode: f.leadCountryCode || null,
+      leadEmail: f.leadEmail || null,
       projectId: null,
       projectName: null,
       title: f.followup_title,
@@ -393,7 +405,7 @@ const getClientFollowups = async (req, res) => {
 
     const query = `
       SELECT f.*, s.conclusion_message as follow_brief, s.completed_at, s.completed_by, 
-             l.organisation_name as clientOrganisation, l.full_name as clientName, f.lead_id as mappedClientId,
+             NULL as clientOrganisation, l.full_name as clientName, f.lead_id as mappedClientId,
              f.lead_id as originalLeadId,
              a.full_name AS created_by_name
       FROM crm_tbl_followups f

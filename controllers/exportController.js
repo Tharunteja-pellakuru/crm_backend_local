@@ -328,7 +328,7 @@ const exportFollowups = async (req, res) => {
       l.email AS lead_email,
       l.source AS lead_source,
       -- Lead / Organization details
-      l.organisation_name AS client_org,
+      NULL AS client_org,
       l.full_name AS client_person,
       -- Summary & Audit
       s.conclusion_message,
@@ -506,7 +506,7 @@ const exportAllCRMData = async (req, res) => {
       l.phone_number,
       l.email,
       l.source AS lead_source,
-      l.organisation_name,
+      NULL AS organisation_name,
       f.followup_title,
       f.followup_datetime,
       f.followup_status

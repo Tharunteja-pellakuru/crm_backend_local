@@ -199,7 +199,7 @@ const getLeads = async (req, res) => {
       SELECT 
         l.*, 
         l.lead_id AS id,
-        l.organisation_name AS client_organisation,
+        NULL AS client_organisation,
         created_admin.full_name AS created_by_name,
         converted_admin.full_name AS converted_by_name
       FROM crm_tbl_leads l
